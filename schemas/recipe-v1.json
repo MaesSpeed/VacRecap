@@ -1,0 +1,269 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vacrecap/schemas/recipe-v1.json",
+  "title": "VacRecap Recap-Rezept (format_version 1)",
+  "description": "Rezept für ein Recap-Video. Von Groki erzeugt, ohne Fotos. Fotos sind Platzhalter (slots) mit media_id und werden im Browser aus dem Konto eingesetzt. Zeiten in Sekunden ab Szenenbeginn, Koordinaten in Videopixeln (Ursprung links oben).",
+  "type": "object",
+  "required": [
+    "format",
+    "format_version",
+    "recipe_id",
+    "trip_id",
+    "version",
+    "created_at",
+    "title",
+    "timezone",
+    "output",
+    "days",
+    "assets",
+    "slots",
+    "scenes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "format": { "const": "vacrecap-recipe" },
+    "format_version": { "const": 1 },
+    "recipe_id": { "type": "string", "format": "uuid" },
+    "trip_id": { "type": "string", "format": "uuid" },
+    "version": { "type": "integer", "minimum": 1 },
+    "created_at": { "type": "string", "format": "date-time" },
+    "created_by": { "type": "string" },
+    "title": { "type": "string", "maxLength": 80 },
+    "locale": { "type": "string" },
+    "timezone": { "type": "string" },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "duration_s": { "type": "number", "minimum": 0 },
+        "days": { "type": "integer", "minimum": 0 },
+        "scenes": { "type": "integer", "minimum": 0 },
+        "photo_slots": { "type": "integer", "minimum": 0 },
+        "music_title": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "required": ["width", "height", "fps"],
+      "additionalProperties": false,
+      "properties": {
+        "width": { "type": "integer", "const": 1080 },
+        "height": { "type": "integer", "const": 1920 },
+        "fps": { "type": "integer", "enum": [25, 30] },
+        "video_bitrate": { "type": "integer" },
+        "file_name": { "type": "string", "pattern": "^[A-Za-z0-9._-]+\\.mp4$" },
+        "background": { "$ref": "#/$defs/color" }
+      }
+    },
+    "days": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["day", "date", "color"],
+        "additionalProperties": false,
+        "properties": {
+          "day": { "type": "integer", "minimum": 1 },
+          "date": { "type": "string", "format": "date" },
+          "label": { "type": "string" },
+          "color": { "$ref": "#/$defs/color" },
+          "weekday_short": { "type": "string", "maxLength": 2 }
+        }
+      }
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "path"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "kind": { "enum": ["clip", "image", "audio"] },
+          "path": { "type": "string", "pattern": "^(clips|layers|audio)/[A-Za-z0-9._-]+$" },
+          "mime": { "enum": ["video/mp4", "image/png", "image/webp", "audio/mp4", "audio/mpeg"] },
+          "bytes": { "type": "integer", "minimum": 0 },
+          "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "duration_s": { "type": "number", "minimum": 0 },
+          "width": { "type": "integer" },
+          "height": { "type": "integer" }
+        }
+      }
+    },
+    "music": {
+      "type": ["object", "null"],
+      "required": ["asset"],
+      "additionalProperties": false,
+      "properties": {
+        "asset": { "$ref": "#/$defs/id" },
+        "title": { "type": "string" },
+        "gain_db": { "type": "number" },
+        "fade_in_s": { "type": "number", "minimum": 0 },
+        "fade_out_s": { "type": "number", "minimum": 0 },
+        "start_offset_s": { "type": "number", "minimum": 0 },
+        "loop": { "type": "boolean" }
+      }
+    },
+    "slots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["slot_id", "media_id", "day"],
+        "additionalProperties": false,
+        "properties": {
+          "slot_id": { "$ref": "#/$defs/id" },
+          "media_id": { "type": "string", "format": "uuid" },
+          "day": { "type": "integer", "minimum": 1 },
+          "place_name": { "type": "string" },
+          "taken_at": { "type": ["string", "null"], "format": "date-time" },
+          "orientation": { "enum": ["portrait", "landscape", "square"] },
+          "label": { "type": "string" }
+        }
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/scene" }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$" },
+    "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+    "rect": {
+      "type": "object",
+      "required": ["x", "y", "w", "h"],
+      "additionalProperties": false,
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "w": { "type": "number", "exclusiveMinimum": 0 },
+        "h": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "keyframe": {
+      "type": "object",
+      "required": ["t"],
+      "additionalProperties": false,
+      "properties": {
+        "t": { "type": "number", "minimum": 0 },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "dx": { "type": "number" },
+        "dy": { "type": "number" },
+        "scale": { "type": "number", "exclusiveMinimum": 0 },
+        "ease": { "enum": ["linear", "ease_in_out", "ease_out"] }
+      }
+    },
+    "anim": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/keyframe" }
+    },
+    "view": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scale": { "type": "number", "minimum": 1 },
+        "cx": { "type": "number", "minimum": 0, "maximum": 1 },
+        "cy": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "layer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["type", "color"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "color" },
+            "color": { "$ref": "#/$defs/color" },
+            "anim": { "$ref": "#/$defs/anim" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "asset"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "clip" },
+            "asset": { "$ref": "#/$defs/id" },
+            "start_s": { "type": "number", "minimum": 0 },
+            "hold_last_frame": { "type": "boolean" },
+            "rect": { "$ref": "#/$defs/rect" },
+            "anim": { "$ref": "#/$defs/anim" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "asset", "rect"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "image" },
+            "asset": { "$ref": "#/$defs/id" },
+            "rect": { "$ref": "#/$defs/rect" },
+            "anim": { "$ref": "#/$defs/anim" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "slot", "rect"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "photo" },
+            "slot": { "$ref": "#/$defs/id" },
+            "rect": { "$ref": "#/$defs/rect" },
+            "radius": { "type": "number", "minimum": 0 },
+            "rotation_deg": { "type": "number" },
+            "frame": { "enum": ["none", "polaroid"] },
+            "kenburns": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "from": { "$ref": "#/$defs/view" },
+                "to": { "$ref": "#/$defs/view" }
+              }
+            },
+            "time_chip": { "type": "boolean" },
+            "anim": { "$ref": "#/$defs/anim" }
+          }
+        }
+      ]
+    },
+    "date_chip": {
+      "type": "object",
+      "required": ["day", "time_mode"],
+      "additionalProperties": false,
+      "properties": {
+        "day": { "type": "integer", "minimum": 1 },
+        "time_mode": { "enum": ["photo", "place", "none"] },
+        "slot": { "$ref": "#/$defs/id" },
+        "place_time": { "type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$" },
+        "intro": { "type": "boolean" }
+      }
+    },
+    "scene": {
+      "type": "object",
+      "required": ["id", "kind", "duration_s", "layers"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["cover", "daymap", "photo", "collage", "note", "outro"] },
+        "day": { "type": ["integer", "null"], "minimum": 1 },
+        "place_name": { "type": "string" },
+        "duration_s": { "type": "number", "exclusiveMinimum": 0 },
+        "transition_in": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "type": { "enum": ["cut", "crossfade"] },
+            "duration_s": { "type": "number", "minimum": 0, "maximum": 2 }
+          }
+        },
+        "date_chip": { "$ref": "#/$defs/date_chip" },
+        "layers": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/layer" }
+        }
+      }
+    }
+  }
+}

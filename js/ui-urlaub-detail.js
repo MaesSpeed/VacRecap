@@ -56,6 +56,7 @@ import { bindCircleTips, shareContext } from "./member-marks.js";
 import { canAddOwn, canEditItem, getConfirmedTripRole } from "./trip-role.js";
 import { loadTripPeople } from "./trip-people.js";
 import { takeStaleNotice } from "./save-conflict.js";
+import { ingestRecipeFile } from "./recipe-load.js";
 import { loadRecapEntry, recapEntryCardHtml } from "./ui-recap-video.js";
 import { deleteMedia, getMediaForPlace } from "./db.js";
 import { openConfirmDialog } from "./ui-confirm.js";
@@ -1991,9 +1992,64 @@ export async function renderUrlaubDetail(appEl, id) {
   }
 
   let photoSelectChain = Promise.resolve();
+  let recipeBusy = false;
+
+  function setRecipeStatus(message, isError) {
+    const el = contentEl.querySelector("[data-testid='recipe-status']");
+    if (!el) return;
+    el.hidden = !message;
+    el.textContent = message || "";
+    el.classList.toggle("recipe-banner-status--error", Boolean(isError && message));
+  }
+
+  async function onRecipeFile(file, input) {
+    if (!file || recipeBusy) return;
+    recipeBusy = true;
+    try {
+      setRecipeStatus("Rezept wird gelesen …", false);
+      const result = await ingestRecipeFile(file, id);
+      if (!contentEl.isConnected) return;
+      if (!result.ok) {
+        setRecipeStatus(result.message, true);
+        return;
+      }
+      navigate({ name: "urlaub-recap", id, recapId: "rezept" });
+    } finally {
+      recipeBusy = false;
+      if (input) input.value = "";
+    }
+  }
+
+  contentEl.addEventListener("dragover", (event) => {
+    if (!event.target.closest?.("[data-recipe-drop]")) return;
+    event.preventDefault();
+  });
+  contentEl.addEventListener("drop", (event) => {
+    const zone = event.target.closest?.("[data-recipe-drop]");
+    if (!zone) return;
+    event.preventDefault();
+    const file = event.dataTransfer?.files?.[0];
+    if (file) void onRecipeFile(file, zone.querySelector("[data-testid='recipe-file']"));
+  });
+  contentEl.addEventListener("change", (event) => {
+    const input = event.target.closest?.("[data-testid='recipe-file']");
+    if (!input?.files?.[0]) return;
+    void onRecipeFile(input.files[0], input);
+  });
 
   contentEl.addEventListener("click", async (e) => {
     if (e.target.closest("[data-kr-tip]")) return;
+    if (e.target.closest("[data-action='load-recipe']")) {
+      e.preventDefault();
+      const zone = e.target.closest("[data-recipe-drop]");
+      zone?.querySelector("[data-testid='recipe-file']")?.click();
+      return;
+    }
+    if (e.target.closest("[data-action='open-recipe-recap']")) {
+      e.preventDefault();
+      navigate({ name: "urlaub-recap", id, recapId: "rezept" });
+      return;
+    }
     if (e.target.closest("[data-action='open-recap-video']")) {
       e.preventDefault();
       navigate({ name: "urlaub-recap", id });

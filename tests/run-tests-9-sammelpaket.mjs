@@ -949,7 +949,7 @@ async function main() {
   } finally {
     server.close();
   }
-  console.log("Playwright 9 Sammelpaket OK (Build 71)");
+  console.log("Playwright 9 Sammelpaket OK (Build 72)");
 }
 
 main().catch((err) => {
