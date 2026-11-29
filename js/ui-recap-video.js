@@ -16,9 +16,12 @@ import {
   loadRecapMaterial,
 } from "./recap-service.js";
 import { buildVideoRecap, countMaterialPhotos, dayMapCaption, dayMapLegendText } from "./recap-storyboard.js";
+import { formatRecipeMinutes, recipeStatsLine, recipeSummaryView } from "./recipe-format.js";
+import { readRecipeMeta } from "./recipe-store.js";
 import { navigate } from "./router.js";
 import { resolveTripEditing, ROLE_UNKNOWN_MESSAGE, tripRoleLoadFailed } from "./trip-role.js";
 import { openConfirmDialog } from "./ui-confirm.js";
+import { renderRecipeRecap } from "./ui-recipe-recap.js";
 import { resolveThumbUrlMap } from "./ui-place-list.js";
 import { showToast, showWarnToast } from "./toast.js";
 import { escapeHtml, formatDatePart, formatDateShort, parseIsoDate } from "./utils.js";
@@ -92,10 +95,21 @@ function unavailableCopy(tripId, emptyCopy) {
   return tripRoleLoadFailed(tripId) ? ROLE_UNKNOWN_MESSAGE : emptyCopy;
 }
 
+async function localRecipe(tripId) {
+  try {
+    const row = await readRecipeMeta(tripId);
+    if (!row || row.status !== "ready" || row.recipe?.trip_id !== tripId) return null;
+    return row;
+  } catch {
+    return null;
+  }
+}
+
 export async function loadRecapEntry(tripId) {
+  const recipe = await localRecipe(tripId);
   try {
     const canEdit = await canEditRecap(tripId);
-    if (canEdit) return { canEdit: true, hasFinal: false, hasDiaryFinal: false };
+    if (canEdit) return { canEdit: true, hasFinal: false, hasDiaryFinal: false, recipe };
     const [rows, diaryRows] = await Promise.all([
       listVideoRecaps(tripId),
       listDiaryRecaps(tripId).catch(() => []),
@@ -104,13 +118,41 @@ export async function loadRecapEntry(tripId) {
       canEdit: false,
       hasFinal: rows.some((row) => row.status === "final" && !row.deletedAt),
       hasDiaryFinal: diaryRows.some((row) => row.status === "final" && !row.deletedAt),
+      recipe,
     };
   } catch {
-    return { canEdit: false, hasFinal: false, hasDiaryFinal: false };
+    return { canEdit: false, hasFinal: false, hasDiaryFinal: false, recipe };
   }
 }
 
-export function recapEntryCardHtml({ canEdit, hasFinal, hasDiaryFinal = false } = {}) {
+function recipeEntryHtml(recipe) {
+  const input = `<input type="file" accept=".zip,application/zip" hidden data-testid="recipe-file" />`;
+  const status = `<p class="recipe-banner-status" data-testid="recipe-status" hidden></p>`;
+  if (!recipe?.recipe) {
+    return `<div class="recap-banner__recipe" data-testid="recipe-empty">
+      <p class="recap-banner__help">Groki schickt dir ein Recap-Rezept. Du lädst die Datei hier, die Fotos kommen aus der Reise.</p>
+      <button type="button" class="btn btn-emaille btn-emaille--ghost recap-banner__btn recap-banner__load" data-action="load-recipe" data-testid="recipe-load">Rezept laden</button>
+      <p class="recap-banner__filehint">*.vacrecap-rezept.zip</p>
+      ${status}
+      ${input}
+    </div>`;
+  }
+  const view = recipeSummaryView(recipe.recipe);
+  const music = view.music || "ohne Musik";
+  return `<div class="recipe-ready" data-testid="recipe-ready">
+    <h3 class="recipe-ready__title">Rezept von Groki · bereit</h3>
+    <p class="recipe-ready__date" data-testid="recipe-ready-date">${escapeHtml(view.dateLabel)}</p>
+    <p class="recipe-ready__line" data-testid="recipe-ready-duration">${escapeHtml(formatRecipeMinutes(view.duration))}</p>
+    <p class="recipe-ready__line" data-testid="recipe-ready-stats">${escapeHtml(recipeStatsLine(view))}</p>
+    <p class="recipe-ready__line" data-testid="recipe-ready-music">${escapeHtml(music)}</p>
+    <button type="button" class="btn btn-emaille btn-emaille--block" data-action="open-recipe-recap" data-testid="recipe-create">Recap-Video erstellen</button>
+    <button type="button" class="link-btn recipe-replace" data-action="load-recipe" data-testid="recipe-replace">Anderes Rezept laden</button>
+    ${status}
+    ${input}
+  </div>`;
+}
+
+export function recapEntryCardHtml({ canEdit, hasFinal, hasDiaryFinal = false, recipe = null } = {}) {
   if (!canEdit && !hasFinal && !hasDiaryFinal) return "";
   const primary =
     canEdit || hasFinal
@@ -124,7 +166,7 @@ export function recapEntryCardHtml({ canEdit, hasFinal, hasDiaryFinal = false } 
       ? bannerButton({ testId: "recap-diary-final", action: "open-diary", title: "Reisetagebuch", sub: "ansehen", icon: ICON_DIARY })
       : "";
   return `
-    <section class="recap-banner" data-testid="recap-entry">
+    <section class="recap-banner" data-testid="recap-entry" data-recipe-drop>
       <div class="recap-banner__lead">
         <span class="recap-banner__icon" aria-hidden="true">${ICON_SPARK}</span>
         <div>
@@ -132,6 +174,7 @@ export function recapEntryCardHtml({ canEdit, hasFinal, hasDiaryFinal = false } 
           <p class="recap-banner__text">Mach daraus Erinnerungen. Erst kommt ein Entwurf.</p>
         </div>
       </div>
+      ${recipeEntryHtml(recipe)}
       <div class="recap-banner__actions">${primary}${diary}</div>
     </section>`;
 }
@@ -263,6 +306,11 @@ export async function renderRecapVideo(appEl, tripId, { recapId = "" } = {}) {
   if (!alive()) return;
   if (!vacation) {
     navigate({ name: "urlaube" });
+    return;
+  }
+
+  if (recapId === "rezept") {
+    await renderRecipeRecap(appEl, vacation, { alive });
     return;
   }
 
