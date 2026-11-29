@@ -2,7 +2,7 @@ import { detectExportSupport } from "./recipe-capabilities.js";
 import { loadMediabunny } from "./recipe-mediabunny.js";
 import { fadeWindows, locateTime, outputBitrate, recipeNeedsAudio } from "./recipe-time.js";
 
-const OPFS_NAME = "vacrecap-export.mp4";
+export const OPFS_NAME = "vacrecap-export.mp4";
 const AUDIO_RATE = 48000;
 
 async function renderMusic(buffer, music, duration) {
@@ -56,14 +56,19 @@ async function openTarget(mod) {
   }
 }
 
-async function dropHandle(handle) {
-  if (!handle || !navigator.storage?.getDirectory) return;
+export async function removeExportFile() {
+  if (!navigator.storage?.getDirectory) return;
   try {
     const root = await navigator.storage.getDirectory();
     await root.removeEntry(OPFS_NAME);
   } catch {
     /* Datei ist schon weg */
   }
+}
+
+async function dropHandle(handle) {
+  if (!handle) return;
+  await removeExportFile();
 }
 
 /**

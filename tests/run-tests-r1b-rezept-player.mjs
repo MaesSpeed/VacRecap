@@ -1,16 +1,18 @@
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium, webkit } from "playwright";
+import { chromium, devices, webkit } from "playwright";
 import { strToU8, zipSync } from "../vendor/fflate/fflate.mjs";
 import { daySlotCount } from "../js/recipe-format.js";
+import { isHandheldViewport } from "../js/recipe-capabilities.js";
 import { validateRecipe } from "../js/recipe-validate.js";
 import {
   buildTimeline,
   chipPlan,
   estimateVideoBytes,
   formatApproxSize,
+  formatFileSize,
   formatZoneClock,
   locateTime,
   missingSaveQuestion,
@@ -66,6 +68,12 @@ async function runUnit() {
   assert(formatZoneClock("2026-11-11T08:26:00Z", "Europe/Berlin") === "09:26", "Berlin 09:26");
   assert(formatApproxSize(estimateVideoBytes(539, 8_000_000)) === "ca. 540 MB", formatApproxSize(estimateVideoBytes(539)));
   assert(formatApproxSize(estimateVideoBytes(9, 8_000_000)) === "ca. 9 MB", "Testgröße");
+  assert(formatFileSize(1_025_509) === "1,0 MB", formatFileSize(1_025_509));
+  assert(formatFileSize(867_000) === "867 KB", formatFileSize(867_000));
+  assert(isHandheldViewport({ coarse: true, width: 390, height: 844 }) === true, "Handy grob");
+  assert(isHandheldViewport({ maxTouchPoints: 5, width: 412, height: 839 }) === true, "Pixel");
+  assert(isHandheldViewport({ coarse: false, maxTouchPoints: 0, width: 390, height: 844 }) === false, "schmales Fenster");
+  assert(isHandheldViewport({ coarse: true, width: 1280, height: 800 }) === false, "Touch aber breit");
   assert(daySlotCount(0, 0) === "", "kein Haken bei 0");
   assert(daySlotCount(2, 2) === "✓ 2", daySlotCount(2, 2));
   assert(missingSaveQuestion(1) === "1 Platz ohne Foto – trotzdem speichern?", missingSaveQuestion(1));
@@ -271,7 +279,7 @@ async function runChromium(baseUrl, zipPath) {
   try {
     await login(page, baseUrl);
     const build = await page.evaluate(async () => (await import("./js/app-version.js")).APP_BUILD_VERSION);
-    assert(Number(build) === 73, `Build ${build}`);
+    assert(Number(build) === 74, `Build ${build}`);
     await openAndLoad(page, zipPath);
     const status = await page.locator('[data-testid="recipe-assign-status"]').innerText();
     assert(status.includes("2 von 3 gefunden"), status);
@@ -326,6 +334,15 @@ async function runChromium(baseUrl, zipPath) {
     assert(progress.includes("Szene") && progress.includes("von 5"), progress);
     assert((await page.locator('[data-testid="recipe-export-privacy"]').innerText()).includes("Dein"), "Hinweis");
     assert(!(await page.locator('[data-testid="recipe-export"]').innerText()).toLowerCase().includes("zeitraffer"), "Zeitraffer");
+    const ellipsisStays = await page.locator("[data-testid='recipe-export-keep']").evaluate((el) => {
+      const heading = el.parentElement;
+      const previous = heading.style.width;
+      heading.style.width = "140px";
+      const lines = el.getClientRects().length;
+      heading.style.width = previous;
+      return lines === 1 && el.textContent.includes("…");
+    });
+    assert(ellipsisStays, "Auslassung bricht um");
     await page.screenshot({ path: path.join(shots, "r1b-export-1280.png") });
     await page.locator('[data-testid="recipe-export-cancel"]').click();
     await page.waitForSelector('[data-testid="recipe-export"]', { state: "detached" });
@@ -341,12 +358,32 @@ async function runChromium(baseUrl, zipPath) {
     const mp4Path = path.join(shots, "r1b-beispiel.mp4");
     await download.saveAs(mp4Path);
     await page.waitForSelector('[data-testid="recipe-done"]');
+    const stillThere = await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      const handle = await root.getFileHandle("vacrecap-export.mp4");
+      const file = await handle.getFile();
+      return file.size > 1000;
+    });
+    assert(stillThere, "Exportdatei fehlt vor Fertig");
     const done = await page.locator('[data-testid="recipe-done"]').innerText();
+    const sizeText = formatFileSize(statSync(mp4Path).size);
     assert(done.includes("Testreise-Recap.mp4"), done);
-    assert(done.includes("1080 × 1920") && done.includes("30 fps") && done.includes("ca. 9 MB"), done);
+    assert(done.includes("1080 × 1920") && done.includes("30 fps") && done.includes(sizeText), `${done} / ${sizeText}`);
+    assert(!done.includes("ca. 9 MB"), done);
     assert(done.includes("Es liegt in deinem Download-Ordner."), done);
     await page.screenshot({ path: path.join(shots, "r1b-fertig-1280.png") });
     await page.locator('[data-testid="recipe-done-ok"]').click();
+    await page.waitForSelector('[data-testid="recipe-done"]', { state: "detached" });
+    const removed = await page.evaluate(async () => {
+      try {
+        const root = await navigator.storage.getDirectory();
+        await root.getFileHandle("vacrecap-export.mp4");
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    assert(removed, "OPFS-Datei bleibt nach Fertig");
 
     const movie = await inspectMp4(page, mp4Path);
     assert(movie.width === 1080 && movie.height === 1920, `${movie.width}x${movie.height}`);
@@ -418,7 +455,7 @@ async function runChromium(baseUrl, zipPath) {
 
 async function runWebKit(baseUrl, zipPath) {
   const browser = await webkit.launch({ headless: true });
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, baseURL: baseUrl });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, baseURL: baseUrl });
   const page = await context.newPage();
   page.setDefaultTimeout(45_000);
   const state = createMockSupabaseState();
@@ -430,16 +467,20 @@ async function runWebKit(baseUrl, zipPath) {
   try {
     await login(page, baseUrl);
     await openAndLoad(page, zipPath);
-    assert((await page.locator('[data-testid="recipe-screen"]').getAttribute("data-export")) === "0", "WebKit bietet Export");
-    assert(await page.locator('[data-testid="recipe-save-mobile"]').isVisible(), "Handy-Hinweis fehlt");
-    assert(!(await page.locator('[data-testid="recipe-save"]').isVisible()), "Speichern am Handy");
-    assert((await page.locator('[data-testid="recipe-save-mobile"]').innerText()).includes("Chrome oder Edge"), "Hinweistext");
-    await page.screenshot({ path: path.join(shots, "r1b-hinweis-390.png") });
-    await page.locator('[data-testid="recipe-preview"]').click();
-    await page.waitForSelector("[data-testid='recipe-preview-sheet']");
-    await page.locator("[data-testid='recipe-play']").click();
-    assert((await page.locator("[data-testid='recipe-save-preview']").count()) === 0, "Speichern in der Vorschau");
-    await page.locator("[data-testid='recipe-preview-close']").click();
+    const screen = page.locator('[data-testid="recipe-screen"]');
+    const before = await screen.getAttribute("data-export");
+    const reason = await screen.getAttribute("data-export-reason");
+    assert(reason !== "phone", "WebKit-Desktop gilt als Handy");
+    await page.setViewportSize({ width: 390, height: 844 });
+    const after = await screen.getAttribute("data-export");
+    assert(after === before, `schmales Fenster ändert den Export (${before} → ${after})`);
+    if (after === "1") {
+      assert(await page.locator('[data-testid="recipe-save"]').isVisible(), "Speichern am WebKit-Desktop");
+      assert(!(await page.locator('[data-testid="recipe-save-mobile"]').isVisible()), "Hinweis trotz Export");
+    } else {
+      assert(reason === "h264" || reason === "aac", `WebKit-Grund ${reason}`);
+      assert(await page.locator('[data-testid="recipe-save-mobile"]').isVisible(), "Hinweis ohne Encoder");
+    }
     const recipeUrl = page.url();
     await page.reload();
     await page.waitForSelector('[data-testid="recipe-screen"], [data-testid="login-screen"], .screen--urlaube');
@@ -476,10 +517,51 @@ async function runWebKit(baseUrl, zipPath) {
       };
     }, RECIPE_TRIP);
     assert(stored.bytes && stored.length > 10 && !stored.blob && stored.loaded, JSON.stringify(stored));
-    assert((await page.locator('[data-testid="recipe-export"]').count()) === 0, "Export in WebKit");
     const errors = pageErrors.filter((entry) => !/access control checks/i.test(entry));
     assert(errors.length === 0, errors.join(" | "));
-    console.log("Playwright R1b WebKit OK");
+    console.log("Playwright R1b WebKit-Desktop OK");
+  } finally {
+    await browser.close();
+  }
+}
+
+async function runPhone(kind, deviceName, baseUrl, zipPath) {
+  const browserType = kind === "webkit" ? webkit : chromium;
+  const browser = await browserType.launch({ headless: true });
+  const context = await browser.newContext({ ...devices[deviceName], baseURL: baseUrl });
+  const page = await context.newPage();
+  page.setDefaultTimeout(45_000);
+  const state = createMockSupabaseState();
+  seed(state);
+  colorStorage(state);
+  await installSupabaseMocks(page, state);
+  const pageErrors = [];
+  page.on("pageerror", (err) => pageErrors.push(String(err)));
+  try {
+    await login(page, baseUrl);
+    await openAndLoad(page, zipPath);
+    const touch = await page.evaluate(() => ({
+      coarse: window.matchMedia("(pointer: coarse)").matches,
+      points: navigator.maxTouchPoints || 0,
+      short: Math.min(window.innerWidth, window.innerHeight),
+    }));
+    assert(touch.points > 0 || touch.coarse, `${deviceName} ohne Touch ${JSON.stringify(touch)}`);
+    assert(touch.short <= 720, `${deviceName} Kante ${touch.short}`);
+    assert((await page.locator('[data-testid="recipe-screen"]').getAttribute("data-export")) === "0", `${deviceName} bietet Export`);
+    assert((await page.locator('[data-testid="recipe-screen"]').getAttribute("data-export-reason")) === "phone", `${deviceName} Grund`);
+    assert(await page.locator('[data-testid="recipe-save-mobile"]').isVisible(), `${deviceName} Hinweis fehlt`);
+    assert(!(await page.locator('[data-testid="recipe-save"]').isVisible()), `${deviceName} Speichern sichtbar`);
+    assert((await page.locator('[data-testid="recipe-save-mobile"]').innerText()).includes("Chrome oder Edge"), deviceName);
+    if (kind === "webkit") await page.screenshot({ path: path.join(shots, "r1b-hinweis-390.png") });
+    await page.locator('[data-testid="recipe-preview"]').click();
+    await page.waitForSelector("[data-testid='recipe-preview-sheet']");
+    await page.locator("[data-testid='recipe-play']").click();
+    assert((await page.locator("[data-testid='recipe-save-preview']").count()) === 0, `${deviceName} Speichern in der Vorschau`);
+    assert((await page.locator("[data-testid='recipe-export']").count()) === 0, `${deviceName} Exportfenster`);
+    await page.locator("[data-testid='recipe-preview-close']").click();
+    const errors = pageErrors.filter((entry) => !/access control checks/i.test(entry));
+    assert(errors.length === 0, errors.join(" | "));
+    console.log(`Playwright R1b ${deviceName} OK`);
   } finally {
     await browser.close();
   }
@@ -495,6 +577,8 @@ if (isDirect) {
   try {
     await runChromium(baseUrl, zipPath);
     await runWebKit(baseUrl, zipPath);
+    await runPhone("webkit", "iPhone 13", baseUrl, zipPath);
+    await runPhone("chromium", "Pixel 7", baseUrl, zipPath);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

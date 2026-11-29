@@ -7063,6 +7063,10 @@ button.kr-av{border:none;cursor:pointer}
   color: #163a78;
 }
 
+.recipe-export__keep {
+  white-space: nowrap;
+}
+
 .recipe-export p,
 .recipe-done p {
   margin: 8px 0;

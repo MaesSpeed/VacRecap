@@ -247,7 +247,7 @@ async function runBrowser(baseUrl) {
   try {
     await login(page, baseUrl);
     const build = await page.evaluate(async () => (await import("./js/app-version.js")).APP_BUILD_VERSION);
-    assert(Number(build) === 73, `Build ${build}`);
+    assert(Number(build) === 74, `Build ${build}`);
     await openRecipeTrip(page);
     assert((await page.locator("[data-page='current'] [data-testid='recipe-ready']").count()) === 0, "Rezept schon da");
     const help = await page.locator("[data-page='current'] [data-testid='recipe-empty']").innerText();
@@ -410,7 +410,7 @@ async function runBrowser(baseUrl) {
 
     const errors = pageErrors.filter((entry) => !/access control checks/i.test(entry));
     assert(errors.length === 0, errors.join(" | "));
-    console.log("Playwright R1a Rezept laden OK (Build 73)");
+    console.log("Playwright R1a Rezept laden OK (Build 74)");
   } finally {
     await browser.close();
   }
