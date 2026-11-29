@@ -18,3 +18,4 @@ Neu herunterladen (Entwicklung): `bash scripts/fetch-cover-photos.sh`
 | Bibliothek | Verwendung | Lizenz |
 |------------|------------|--------|
 | [fflate](https://github.com/101arrowz/fflate) 0.8.2 | ZIP des Recap-Rezepts im Browser lesen. Vendored unter `vendor/fflate/fflate.mjs` (Browser-Build). Keine Runtime-Abhängigkeit aus npm. | MIT, Copyright (c) 2023 Arjun Barrett |
+| [Mediabunny](https://github.com/Vanilagy/mediabunny) 1.66.5 | MP4 lesen und schreiben (Clips dekodieren, H.264/AAC muxen). Vendored unter `vendor/mediabunny/mediabunny.mjs`. Keine Runtime-Abhängigkeit aus npm. | MPL-2.0, Copyright (c) 2026-present, Vanilagy and contributors |

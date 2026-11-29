@@ -67,6 +67,7 @@ export function foundSentence(found, total) {
 }
 
 export function daySlotCount(found, total) {
+  if (!total) return "";
   if (found === total) return `✓ ${total}`;
   return `${found}/${total}`;
 }

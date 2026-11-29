@@ -19,7 +19,7 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const fix = path.join(__dirname, "fixtures/rezept-r1");
-const shots = "/opt/cursor/artifacts";
+const shots = process.env.SCREENSHOT_DIR || path.join(tmpdir(), "vacrecap-r1a");
 const RECIPE_TRIP = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 const A1 = "00000000-0000-4000-8000-0000000000a1";
 const A2 = "00000000-0000-4000-8000-0000000000a2";
@@ -247,7 +247,7 @@ async function runBrowser(baseUrl) {
   try {
     await login(page, baseUrl);
     const build = await page.evaluate(async () => (await import("./js/app-version.js")).APP_BUILD_VERSION);
-    assert(Number(build) === 72, `Build ${build}`);
+    assert(Number(build) === 73, `Build ${build}`);
     await openRecipeTrip(page);
     assert((await page.locator("[data-page='current'] [data-testid='recipe-ready']").count()) === 0, "Rezept schon da");
     const help = await page.locator("[data-page='current'] [data-testid='recipe-empty']").innerText();
@@ -288,6 +288,7 @@ async function runBrowser(baseUrl) {
     await fileInput().setInputFiles(zips.good);
     await page.waitForSelector('[data-testid="recipe-screen"]');
     await page.waitForSelector('[data-testid="recipe-assign"][data-state="done"]');
+    await page.waitForSelector('[data-testid="recipe-screen"][data-export]');
     const status = await page.locator('[data-testid="recipe-assign-status"]').innerText();
     const duration = await page.locator('[data-testid="recipe-duration"]').innerText();
     const stats = await page.locator('[data-testid="recipe-stats"]').innerText();
@@ -353,16 +354,17 @@ async function runBrowser(baseUrl) {
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('[data-testid="recipe-days"]').scrollIntoViewIfNeeded();
-    assert(await page.locator('[data-testid="recipe-save-mobile"]').isVisible(), "Handy-Hinweis fehlt");
-    assert(!(await page.locator('[data-testid="recipe-save"]').isVisible()), "Speichern am Handy sichtbar");
+    assert(await page.locator('[data-testid="recipe-save"]').isVisible(), "Speichern folgt der Fähigkeit");
+    assert(!(await page.locator('[data-testid="recipe-save-mobile"]').isVisible()), "Hinweis trotz WebCodecs");
     assert((await screenWidth(page)) <= 480, `schmal ${await screenWidth(page)}`);
     await page.screenshot({ path: path.join(shots, "r1a-recap-390.png") });
 
     await page.setViewportSize({ width: 1280, height: 900 });
     assert(await page.locator('[data-testid="recipe-save"]').isVisible(), "Speichern fehlt");
-    assert(await page.locator('[data-testid="recipe-save"]').isDisabled(), "Speichern aktiv");
-    assert(await page.locator('[data-testid="recipe-preview"]').isDisabled(), "Vorschau aktiv");
-    assert((await page.locator('[data-testid="recipe-save-hint"]').innerText()).includes("kommt als Nächstes"), "Hinweis");
+    assert(await page.locator('[data-testid="recipe-save"]').isEnabled(), "Speichern bleibt aus");
+    assert(await page.locator('[data-testid="recipe-preview"]').isEnabled(), "Vorschau bleibt aus");
+    const saveHint = await page.locator('[data-testid="recipe-save-hint"]').innerText();
+    assert(!saveHint.includes("kommt als Nächstes") && saveHint.includes("1080"), saveHint);
     const wide = await screenWidth(page);
     assert(wide > 1000 && wide <= 1280, `1280 Breite ${wide}`);
     await page.screenshot({ path: path.join(shots, "r1a-recap-1280.png"), fullPage: true });
@@ -371,8 +373,11 @@ async function runBrowser(baseUrl) {
     const full = await screenWidth(page);
     assert(full >= 1600 && full <= 1640, `1920 Breite ${full}`);
     await page.screenshot({ path: path.join(shots, "r1a-recap-1920.png"), fullPage: true });
-    await page.locator('[data-testid="recipe-preview"]').click({ force: true }).catch(() => {});
-    assert((await page.locator('[data-testid="recap-slideshow"]').count()) === 0, "Vorschau lief");
+    await page.locator('[data-testid="recipe-preview"]').click();
+    await page.waitForSelector('[data-testid="recipe-preview-sheet"]');
+    await page.locator('[data-testid="recipe-preview-close"]').click();
+    await page.waitForSelector('[data-testid="recipe-preview-sheet"]', { state: "detached" });
+    assert((await page.locator('[data-testid="recap-slideshow"]').count()) === 0, "alter Entwurf");
 
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.locator('[data-action="back"]').click();
@@ -405,7 +410,7 @@ async function runBrowser(baseUrl) {
 
     const errors = pageErrors.filter((entry) => !/access control checks/i.test(entry));
     assert(errors.length === 0, errors.join(" | "));
-    console.log("Playwright R1a Rezept laden OK (Build 72)");
+    console.log("Playwright R1a Rezept laden OK (Build 73)");
   } finally {
     await browser.close();
   }
