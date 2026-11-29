@@ -1,4 +1,20 @@
 const VIDEO_CODEC = "avc1.640028";
+export const PHONE_SHORT_EDGE = 720;
+
+/** Grober Zeiger und kurze Kante: am Handy nur der Hinweis. Ein Touch-Laptop mit feinem Zeiger bleibt Export. */
+export function isHandheldViewport({ coarse = false, width = 0, height = 0 } = {}) {
+  const short = Math.min(Number(width) || 0, Number(height) || 0) <= PHONE_SHORT_EDGE;
+  return Boolean(coarse) && short;
+}
+
+export function readHandheldState() {
+  return {
+    coarse: typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)")?.matches,
+    maxTouchPoints: typeof navigator !== "undefined" ? navigator.maxTouchPoints || 0 : 0,
+    width: typeof window !== "undefined" ? window.innerWidth : 0,
+    height: typeof window !== "undefined" ? window.innerHeight : 0,
+  };
+}
 
 function canvasOk() {
   try {

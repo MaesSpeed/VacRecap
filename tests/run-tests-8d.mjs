@@ -378,7 +378,7 @@ async function runSuite(browserType, baseUrl, label) {
 
   await page.goto(baseUrl);
   const build = await page.evaluate(async () => (await import("./js/app-version.js")).APP_BUILD_VERSION);
-  assert(Number(build) === 73, `${label}: Build ${build}, erwartet 73`);
+  assert(Number(build) === 74, `${label}: Build ${build}, erwartet 74`);
 
   state.setFailWaypointWrites(true);
   await loginAndCreateTrip(page);
@@ -507,7 +507,7 @@ async function main() {
   } finally {
     server.close();
   }
-  console.log("Playwright 8d tests OK (Build 73)");
+  console.log("Playwright 8d tests OK (Build 74)");
 }
 
 main().catch((err) => {

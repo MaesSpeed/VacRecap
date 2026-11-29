@@ -191,7 +191,7 @@ export function photoChipText(recipe, slot, layer) {
   return formatZoneClock(slot.takenAt, recipe.timezone);
 }
 
-/** Bytes aus Videobitrate × Dauer. Ton ist dagegen klein und steckt nicht in der Anzeige. */
+/** Schätzung vor dem Export: Videobitrate × Dauer. */
 export function estimateVideoBytes(durationS, bitrate = DEFAULT_BITRATE) {
   return Math.round((Math.max(0, Number(bitrate) || 0) * Math.max(0, Number(durationS) || 0)) / 8);
 }
@@ -200,6 +200,18 @@ export function formatApproxSize(bytes) {
   const mb = Math.max(0, Number(bytes) || 0) / 1_000_000;
   if (mb >= 100) return `ca. ${Math.round(mb / 10) * 10} MB`;
   return `ca. ${Math.max(1, Math.round(mb))} MB`;
+}
+
+/** Tatsächliche Dateigröße, dezimal, mit deutschem Komma. */
+export function formatFileSize(bytes) {
+  const n = Math.max(0, Math.round(Number(bytes) || 0));
+  if (n >= 1_000_000) {
+    const mb = n / 1_000_000;
+    const text = mb >= 100 ? String(Math.round(mb)) : mb.toFixed(1);
+    return `${text.replace(".", ",")} MB`;
+  }
+  if (n >= 1000) return `${Math.round(n / 1000)} KB`;
+  return `${n} B`;
 }
 
 export function missingSaveQuestion(count) {
