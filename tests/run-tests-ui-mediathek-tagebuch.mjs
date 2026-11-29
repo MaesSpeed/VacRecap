@@ -227,7 +227,7 @@ async function runCase(browserType, contextOptions, baseUrl) {
   try {
     await page.goto("./");
     const build = await page.evaluate(async () => (await import("./js/app-version.js")).APP_BUILD_VERSION);
-    assert(Number(build) === 71, `${label}: Build ${build}, erwartet 71`);
+    assert(Number(build) === 72, `${label}: Build ${build}, erwartet 72`);
     await login(page);
     await page.evaluate(async () => {
       const { setRememberLocationOnOpen } = await import("./js/settings-store.js");
@@ -366,4 +366,4 @@ try {
 } finally {
   server.close();
 }
-console.log("Playwright Mediathek/Tagebuch OK (Build 71)");
+console.log("Playwright Mediathek/Tagebuch OK (Build 72)");
