@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -6,6 +7,7 @@ import { chromium, devices, webkit } from "playwright";
 import { strToU8, zipSync } from "../vendor/fflate/fflate.mjs";
 import { daySlotCount } from "../js/recipe-format.js";
 import { isHandheldViewport } from "../js/recipe-capabilities.js";
+import { EXPORT_KEEP_MS } from "../js/recipe-export.js";
 import { validateRecipe } from "../js/recipe-validate.js";
 import {
   buildTimeline,
@@ -71,9 +73,11 @@ async function runUnit() {
   assert(formatFileSize(1_025_509) === "1,0 MB", formatFileSize(1_025_509));
   assert(formatFileSize(867_000) === "867 KB", formatFileSize(867_000));
   assert(isHandheldViewport({ coarse: true, width: 390, height: 844 }) === true, "Handy grob");
-  assert(isHandheldViewport({ maxTouchPoints: 5, width: 412, height: 839 }) === true, "Pixel");
+  assert(isHandheldViewport({ coarse: true, width: 412, height: 839 }) === true, "Pixel");
+  assert(isHandheldViewport({ coarse: false, maxTouchPoints: 10, width: 1366, height: 650 }) === false, "Touch-Laptop");
   assert(isHandheldViewport({ coarse: false, maxTouchPoints: 0, width: 390, height: 844 }) === false, "schmales Fenster");
-  assert(isHandheldViewport({ coarse: true, width: 1280, height: 800 }) === false, "Touch aber breit");
+  assert(isHandheldViewport({ coarse: true, width: 1280, height: 800 }) === false, "grob aber breit");
+  assert(EXPORT_KEEP_MS >= 5 * 60 * 1000, `Haltezeit ${EXPORT_KEEP_MS}`);
   assert(daySlotCount(0, 0) === "", "kein Haken bei 0");
   assert(daySlotCount(2, 2) === "✓ 2", daySlotCount(2, 2));
   assert(missingSaveQuestion(1) === "1 Platz ohne Foto – trotzdem speichern?", missingSaveQuestion(1));
@@ -374,16 +378,15 @@ async function runChromium(baseUrl, zipPath) {
     await page.screenshot({ path: path.join(shots, "r1b-fertig-1280.png") });
     await page.locator('[data-testid="recipe-done-ok"]').click();
     await page.waitForSelector('[data-testid="recipe-done"]', { state: "detached" });
-    const removed = await page.evaluate(async () => {
-      try {
-        const root = await navigator.storage.getDirectory();
-        await root.getFileHandle("vacrecap-export.mp4");
-        return false;
-      } catch {
-        return true;
-      }
+    const kept = await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      const handle = await root.getFileHandle("vacrecap-export.mp4");
+      const file = await handle.getFile();
+      return file.size > 1000;
     });
-    assert(removed, "OPFS-Datei bleibt nach Fertig");
+    assert(kept, "OPFS-Datei wurde bei Fertig gelöscht");
+
+    await saveLargeDownload(page);
 
     const movie = await inspectMp4(page, mp4Path);
     assert(movie.width === 1080 && movie.height === 1920, `${movie.width}x${movie.height}`);
@@ -525,6 +528,92 @@ async function runWebKit(baseUrl, zipPath) {
   }
 }
 
+async function runTouchLaptop(baseUrl, zipPath) {
+  const browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({ viewport: { width: 1366, height: 650 }, baseURL: baseUrl });
+  await context.addInitScript(() => {
+    const original = window.matchMedia.bind(window);
+    window.matchMedia = (query) => {
+      const text = String(query);
+      if (text.includes("pointer") && text.includes("coarse")) {
+        return {
+          matches: false,
+          media: text,
+          onchange: null,
+          addEventListener() {},
+          removeEventListener() {},
+          addListener() {},
+          removeListener() {},
+          dispatchEvent() {
+            return false;
+          },
+        };
+      }
+      return original(query);
+    };
+    Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, get: () => 10 });
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(45_000);
+  const state = createMockSupabaseState();
+  seed(state);
+  colorStorage(state);
+  await installSupabaseMocks(page, state);
+  try {
+    await login(page, baseUrl);
+    await openAndLoad(page, zipPath);
+    const probe = await page.evaluate(() => ({
+      coarse: window.matchMedia("(pointer: coarse)").matches,
+      points: navigator.maxTouchPoints || 0,
+      short: Math.min(window.innerWidth, window.innerHeight),
+    }));
+    assert(probe.coarse === false && probe.points > 0 && probe.short === 650, JSON.stringify(probe));
+    assert((await page.locator('[data-testid="recipe-screen"]').getAttribute("data-export")) === "1", "Touch-Laptop verliert den Export");
+    assert((await page.locator('[data-testid="recipe-screen"]').getAttribute("data-export-reason")) !== "phone", "Touch-Laptop gilt als Handy");
+    assert(await page.locator('[data-testid="recipe-save"]').isVisible(), "Speichern am Touch-Laptop");
+    console.log("Playwright R1b Touch-Laptop OK");
+  } finally {
+    await browser.close();
+  }
+}
+
+async function saveLargeDownload(page) {
+  const total = 200 * 1024 * 1024;
+  const downloadPromise = page.waitForEvent("download", { timeout: 120_000 });
+  await page.evaluate(async (bytes) => {
+    const header = new Uint8Array(await (await fetch("/tests/fixtures/rezept-r1b/clips/karte.mp4")).arrayBuffer());
+    const { OPFS_NAME, handOffDownload } = await import("./js/recipe-export.js");
+    const { showExportDoneCard } = await import("./js/ui-recipe-player.js");
+    const root = await navigator.storage.getDirectory();
+    const handle = await root.getFileHandle(OPFS_NAME, { create: true });
+    const writable = await handle.createWritable();
+    await writable.write(header);
+    const chunk = new Uint8Array(1024 * 1024);
+    let left = bytes - header.length;
+    while (left > 0) {
+      const slice = left >= chunk.byteLength ? chunk : chunk.subarray(0, left);
+      await writable.write(slice);
+      left -= slice.byteLength;
+    }
+    await writable.close();
+    const file = await handle.getFile();
+    if (file.size !== bytes) throw new Error(`OPFS ${file.size}`);
+    handOffDownload(file, "gross.mp4");
+    showExportDoneCard({ fileName: "gross.mp4", detail: "groß" });
+  }, total);
+  await page.locator('[data-testid="recipe-done-ok"]').click();
+  const download = await downloadPromise;
+  const target = path.join(tmpdir(), "r1b-gross.mp4");
+  await download.saveAs(target);
+  const size = statSync(target).size;
+  assert(size === total, `Download ${size} statt ${total}`);
+  const probe = execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=format_name", "-of", "default=nw=1:nk=1", target], {
+    encoding: "utf8",
+  });
+  assert(/mp4|mov/.test(probe), probe.trim());
+  console.log(`Großer Download ${size} Bytes, ffprobe ${probe.trim()}`);
+}
+
 async function runPhone(kind, deviceName, baseUrl, zipPath) {
   const browserType = kind === "webkit" ? webkit : chromium;
   const browser = await browserType.launch({ headless: true });
@@ -545,6 +634,7 @@ async function runPhone(kind, deviceName, baseUrl, zipPath) {
       points: navigator.maxTouchPoints || 0,
       short: Math.min(window.innerWidth, window.innerHeight),
     }));
+    assert(touch.coarse, `${deviceName} ohne groben Zeiger`);
     assert(touch.points > 0 || touch.coarse, `${deviceName} ohne Touch ${JSON.stringify(touch)}`);
     assert(touch.short <= 720, `${deviceName} Kante ${touch.short}`);
     assert((await page.locator('[data-testid="recipe-screen"]').getAttribute("data-export")) === "0", `${deviceName} bietet Export`);
@@ -579,6 +669,7 @@ if (isDirect) {
     await runWebKit(baseUrl, zipPath);
     await runPhone("webkit", "iPhone 13", baseUrl, zipPath);
     await runPhone("chromium", "Pixel 7", baseUrl, zipPath);
+    await runTouchLaptop(baseUrl, zipPath);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

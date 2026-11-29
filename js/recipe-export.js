@@ -3,6 +3,69 @@ import { loadMediabunny } from "./recipe-mediabunny.js";
 import { fadeWindows, locateTime, outputBitrate, recipeNeedsAudio } from "./recipe-time.js";
 
 export const OPFS_NAME = "vacrecap-export.mp4";
+export const EXPORT_KEEP_MS = 5 * 60 * 1000;
+const KEEP_KEY = "vacrecap-export-keep-until";
+let keepTimer = 0;
+
+function rememberKeepUntil(until) {
+  try {
+    sessionStorage.setItem(KEEP_KEY, String(until));
+  } catch {
+    /* Sitzungsspeicher gesperrt */
+  }
+}
+
+export function exportFileProtected(now = Date.now()) {
+  try {
+    return Number(sessionStorage.getItem(KEEP_KEY) || 0) > now;
+  } catch {
+    return false;
+  }
+}
+
+/** Nächster Export verwirft die alte Datei. Der laufende Timer darf die neue nicht treffen. */
+export function cancelExportRetention() {
+  if (keepTimer) {
+    clearTimeout(keepTimer);
+    keepTimer = 0;
+  }
+  try {
+    sessionStorage.removeItem(KEEP_KEY);
+  } catch {
+    /* Sitzungsspeicher gesperrt */
+  }
+}
+
+/** Datei frühestens fünf Minuten nach dem Download-Start löschen, nur solange die Seite offen ist. */
+export function retainExportFileForDownload(now = Date.now()) {
+  const until = now + EXPORT_KEEP_MS;
+  rememberKeepUntil(until);
+  if (keepTimer) clearTimeout(keepTimer);
+  keepTimer = setTimeout(() => {
+    keepTimer = 0;
+    cancelExportRetention();
+    void removeExportFile();
+  }, EXPORT_KEEP_MS);
+}
+
+export async function removeExportFileIfStale(now = Date.now()) {
+  if (exportFileProtected(now)) return false;
+  await removeExportFile();
+  return true;
+}
+
+export function handOffDownload(blob, fileName) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.rel = "noopener";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  retainExportFileForDownload();
+}
 const AUDIO_RATE = 48000;
 
 async function renderMusic(buffer, music, duration) {
@@ -28,6 +91,7 @@ async function renderMusic(buffer, music, duration) {
 async function openTarget(mod) {
   try {
     if (!navigator.storage?.getDirectory) throw new Error("opfs");
+    cancelExportRetention();
     const root = await navigator.storage.getDirectory();
     try {
       await root.removeEntry(OPFS_NAME);

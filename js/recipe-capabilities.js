@@ -1,11 +1,10 @@
 const VIDEO_CODEC = "avc1.640028";
 export const PHONE_SHORT_EDGE = 720;
 
-/** Touch-Gerät und kurze Kante: am Handy nur der Hinweis, ein schmales Desktop-Fenster bleibt Export. */
-export function isHandheldViewport({ coarse = false, maxTouchPoints = 0, width = 0, height = 0 } = {}) {
-  const touch = Boolean(coarse) || Number(maxTouchPoints) > 0;
+/** Grober Zeiger und kurze Kante: am Handy nur der Hinweis. Ein Touch-Laptop mit feinem Zeiger bleibt Export. */
+export function isHandheldViewport({ coarse = false, width = 0, height = 0 } = {}) {
   const short = Math.min(Number(width) || 0, Number(height) || 0) <= PHONE_SHORT_EDGE;
-  return touch && short;
+  return Boolean(coarse) && short;
 }
 
 export function readHandheldState() {

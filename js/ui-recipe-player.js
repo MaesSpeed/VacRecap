@@ -1,6 +1,6 @@
 import { openConfirmDialog } from "./ui-confirm.js";
 import { detectExportSupport, isHandheldViewport, readHandheldState } from "./recipe-capabilities.js";
-import { exportRecipe, removeExportFile } from "./recipe-export.js";
+import { exportRecipe, handOffDownload, removeExportFileIfStale } from "./recipe-export.js";
 import { createRecipeStage } from "./recipe-stage.js";
 import { formatRecipeClock, formatRecipeMinutes } from "./recipe-format.js";
 import {
@@ -23,16 +23,19 @@ import { escapeHtml } from "./utils.js";
 
 export const EXPORT_HINT = "Video speichern geht in Chrome oder Edge am PC";
 
-function triggerDownload(blob, fileName) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = fileName;
-  link.rel = "noopener";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  return url;
+export function showExportDoneCard({ fileName, detail, storage = "" }) {
+  const layer = document.createElement("div");
+  layer.className = "recipe-export-layer";
+  layer.innerHTML = `<div class="recipe-done" data-testid="recipe-done" data-storage="${escapeHtml(storage || "")}" role="dialog" aria-modal="true" aria-label="Fertig">
+      <h2>Fertig</h2>
+      <p data-testid="recipe-done-file">${escapeHtml(fileName)}</p>
+      <p data-testid="recipe-done-meta">${escapeHtml(detail)}</p>
+      <p>Es liegt in deinem Download-Ordner.</p>
+      <button type="button" class="btn btn-emaille btn-emaille--block" data-testid="recipe-done-ok">Fertig</button>
+    </div>`;
+  document.body.appendChild(layer);
+  layer.querySelector("[data-testid='recipe-done-ok']")?.addEventListener("click", () => layer.remove());
+  return layer;
 }
 
 class PreviewMusic {
@@ -128,7 +131,6 @@ export async function mountRecipePlayer(appEl, { recipe, tripId, missingAudio, g
   let preview = null;
   let busy = false;
   let closed = false;
-  let downloadUrl = "";
 
   function exportOffered() {
     return support.ok && !isHandheldViewport(readHandheldState());
@@ -145,6 +147,7 @@ export async function mountRecipePlayer(appEl, { recipe, tripId, missingAudio, g
   }
 
   paintOffer();
+  void removeExportFileIfStale();
   const onViewport = () => paintOffer();
   window.addEventListener("resize", onViewport);
   const coarseQuery = window.matchMedia?.("(pointer: coarse)");
@@ -371,7 +374,7 @@ export async function mountRecipePlayer(appEl, { recipe, tripId, missingAudio, g
       });
       layer.remove();
       if (result.ok && result.blob) {
-        downloadUrl = triggerDownload(result.blob, outputFileName(recipe));
+        handOffDownload(result.blob, outputFileName(recipe));
         showDone(result.storage, result.blob.size);
       } else if (!result.cancelled) {
         showExportError(result.reason);
@@ -384,29 +387,12 @@ export async function mountRecipePlayer(appEl, { recipe, tripId, missingAudio, g
     }
   }
 
-  async function releaseExportFile() {
-    if (downloadUrl) {
-      URL.revokeObjectURL(downloadUrl);
-      downloadUrl = "";
-    }
-    await removeExportFile();
-  }
-
   function showDone(storage, bytes) {
-    const layer = document.createElement("div");
-    layer.className = "recipe-export-layer";
     const actual = formatFileSize(bytes);
-    layer.innerHTML = `<div class="recipe-done" data-testid="recipe-done" data-storage="${escapeHtml(storage || "")}" role="dialog" aria-modal="true" aria-label="Fertig">
-      <h2>Fertig</h2>
-      <p data-testid="recipe-done-file">${escapeHtml(outputFileName(recipe))}</p>
-      <p data-testid="recipe-done-meta">${escapeHtml(formatRecipeMinutes(duration))} · ${sizeInfo.width} × ${sizeInfo.height} · ${sizeInfo.fps} fps · ${escapeHtml(actual)}</p>
-      <p>Es liegt in deinem Download-Ordner.</p>
-      <button type="button" class="btn btn-emaille btn-emaille--block" data-testid="recipe-done-ok">Fertig</button>
-    </div>`;
-    document.body.appendChild(layer);
-    layer.querySelector("[data-testid='recipe-done-ok']")?.addEventListener("click", () => {
-      layer.remove();
-      void releaseExportFile();
+    showExportDoneCard({
+      fileName: outputFileName(recipe),
+      detail: `${formatRecipeMinutes(duration)} · ${sizeInfo.width} × ${sizeInfo.height} · ${sizeInfo.fps} fps · ${actual}`,
+      storage,
     });
   }
 
@@ -433,6 +419,5 @@ export async function mountRecipePlayer(appEl, { recipe, tripId, missingAudio, g
     const closing = stage;
     stage = null;
     closing?.close();
-    void releaseExportFile();
   };
 }
