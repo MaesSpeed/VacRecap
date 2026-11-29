@@ -12,3 +12,9 @@ Die Standard-Titelbilder stammen von [Wikimedia Commons](https://commons.wikimed
 | Winter | Snow Scene at Shipka Pass | Psy guy | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | Snow Scene at Shipka Pass 1.JPG |
 
 Neu herunterladen (Entwicklung): `bash scripts/fetch-cover-photos.sh`
+
+## Bibliotheken
+
+| Bibliothek | Verwendung | Lizenz |
+|------------|------------|--------|
+| [fflate](https://github.com/101arrowz/fflate) 0.8.2 | ZIP des Recap-Rezepts im Browser lesen. Vendored unter `vendor/fflate/fflate.mjs` (Browser-Build). Keine Runtime-Abhängigkeit aus npm. | MIT, Copyright (c) 2023 Arjun Barrett |
