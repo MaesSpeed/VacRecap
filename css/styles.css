@@ -6944,14 +6944,140 @@ button.kr-av{border:none;cursor:pointer}
   flex: 0 0 auto;
 }
 
-@media (max-width: 720px) {
-  .recipe-savebar--desk {
-    display: none;
-  }
+.recipe-savebar--desk,
+.recipe-savebar--phone,
+.recipe-save-top {
+  display: none;
+}
 
-  .recipe-savebar--phone {
-    display: block;
-  }
+.screen--recipe[data-export="1"] .recipe-savebar--desk,
+.screen--recipe[data-export="1"] .recipe-save-top {
+  display: block;
+}
+
+.screen--recipe[data-export="0"] .recipe-savebar--phone {
+  display: block;
+}
+
+.recipe-save-top {
+  font-weight: 800;
+}
+
+.recipe-preview-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.recipe-stage-wrap {
+  width: min(100%, 220px);
+  aspect-ratio: 9 / 16;
+  margin: 0 auto;
+  background: #0b2a4a;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.recipe-stage-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #0b2a4a;
+}
+
+.recipe-preview-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.recipe-preview-tools p {
+  margin: 0;
+  font-weight: 800;
+  color: #163a78;
+}
+
+.recipe-scrub {
+  position: relative;
+  height: 28px;
+}
+
+.recipe-scrub__bar {
+  display: flex;
+  height: 8px;
+  margin-top: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #e3e9f0;
+}
+
+.recipe-scrub input[type="range"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  margin: 0;
+  opacity: 0.01;
+  cursor: pointer;
+}
+
+.recipe-chapters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.recipe-chapters button {
+  border: 1px solid #e3e9f0;
+  background: #fff;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-weight: 800;
+  color: #163a78;
+}
+
+.recipe-export-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 320;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(16, 32, 48, 0.45);
+}
+
+.recipe-export,
+.recipe-done {
+  width: min(440px, 100%);
+  background: #fff;
+  border-radius: 18px;
+  padding: 20px;
+  box-shadow: var(--shadow);
+}
+
+.recipe-export h2,
+.recipe-done h2 {
+  margin: 0 0 8px;
+  font-size: 22px;
+  color: #163a78;
+}
+
+.recipe-export p,
+.recipe-done p {
+  margin: 8px 0;
+  font-weight: 700;
+  color: #163a78;
+}
+
+.recipe-export__privacy {
+  color: #5b6b7a;
+  font-size: 14px;
+}
+
+.recipe-export .recap-meter {
+  display: block;
+  margin: 12px 0;
 }
 
 @media (min-width: 1024px) {
@@ -6973,5 +7099,9 @@ button.kr-av{border:none;cursor:pointer}
 
   .recipe-day {
     margin-bottom: 0;
+  }
+
+  .recipe-stage-wrap {
+    width: min(100%, 280px);
   }
 }

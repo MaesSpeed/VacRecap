@@ -1,4 +1,4 @@
-export const APP_BUILD_VERSION = 72;
+export const APP_BUILD_VERSION = 73;
 
 export async function getAppVersionDisplayState() {
   const appVersion = APP_BUILD_VERSION;

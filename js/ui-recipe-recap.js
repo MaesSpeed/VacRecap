@@ -19,6 +19,7 @@ import {
   recipeSummaryView,
 } from "./recipe-format.js";
 import { readChoices, readRecipeMeta, writeChoice } from "./recipe-store.js";
+import { mountRecipePlayer } from "./ui-recipe-player.js";
 import { navigate } from "./router.js";
 import { showWarnToast } from "./toast.js";
 import { resolveThumbUrlMap } from "./ui-place-list.js";
@@ -57,8 +58,11 @@ function slotTile(slot, thumbs) {
 
 export async function renderRecipeRecap(appEl, vacation, { alive }) {
   let closeSheet = null;
+  let releasePlayer = () => {};
   const previousCleanup = appEl._screenCleanup;
   appEl._screenCleanup = () => {
+    releasePlayer();
+    releasePlayer = () => {};
     if (typeof previousCleanup === "function") previousCleanup();
     if (closeSheet) {
       const close = closeSheet;
@@ -173,7 +177,7 @@ export async function renderRecipeRecap(appEl, vacation, { alive }) {
     const count = revealedCount(slots, shown);
     const label = day.label || (day.day ? `${day.day}. Tag` : "Ohne Tag");
     const meta = `${countLabel(scenes.length, "Szene", "Szenen")} · ${formatRecipeClock(sumDuration(scenes))}`;
-    const counter = count.complete ? daySlotCount(count.found, count.total) : `${count.found}/${count.total}`;
+    const counter = !slots.length ? "" : count.complete ? daySlotCount(count.found, count.total) : `${count.found}/${count.total}`;
     const tiles = slots
       .filter((slot) => resolved.indexOf(slot) < shown)
       .map((slot) => slotTile(slot, thumbs))
@@ -184,7 +188,7 @@ export async function renderRecipeRecap(appEl, vacation, { alive }) {
           <strong data-testid="recipe-day-label">${escapeHtml(label)}</strong>
           <span data-testid="recipe-day-meta">${escapeHtml(meta)}</span>
         </div>
-        <span class="recipe-day__count" data-testid="recipe-day-count">${escapeHtml(counter)}</span>
+        <span class="recipe-day__count" data-testid="recipe-day-count"${counter ? "" : " hidden"}>${escapeHtml(counter)}</span>
       </header>
       <div class="recipe-slots">${tiles}</div>
     </article>`;
@@ -203,6 +207,19 @@ export async function renderRecipeRecap(appEl, vacation, { alive }) {
     paintDays(0);
   }
   ready = true;
+  try {
+    releasePlayer = await mountRecipePlayer(appEl, {
+      recipe,
+      tripId,
+      missingAudio: row.missingAudio,
+      getSlots: () => resolved,
+      alive,
+    });
+  } catch {
+    appEl.dataset.export = "0";
+    appEl.dataset.exportReason = "fehler";
+  }
+  if (!alive()) return;
 
   main.addEventListener("click", (event) => {
     const button = event.target.closest?.("[data-testid='recipe-slot']");
@@ -280,13 +297,14 @@ export async function renderRecipeRecap(appEl, vacation, { alive }) {
         <button type="button" class="link-btn link-btn--back" data-action="back">${ICON_BACK_CHEVRON}<span>Reise</span></button>
         <h1 class="trip-header__title">Recap-Video</h1>
         <div class="trip-header__actions">
-          <button type="button" class="link-btn recipe-preview" data-testid="recipe-preview" disabled title="kommt als Nächstes" aria-label="Vorschau, kommt als Nächstes">▶ Vorschau</button>
+          <button type="button" class="link-btn recipe-save-top" data-testid="recipe-save-top" disabled>Video speichern</button>
+          <button type="button" class="link-btn recipe-preview" data-testid="recipe-preview" disabled>▶ Vorschau</button>
         </div>
       </header>
       <main class="settings-main recipe-main" data-testid="recipe-main"></main>
       <div class="recipe-savebar recipe-savebar--desk" data-testid="recipe-savebar">
         <button type="button" class="btn btn-emaille btn-emaille--block" data-testid="recipe-save" disabled>Video speichern</button>
-        <p class="recipe-savebar__hint" data-testid="recipe-save-hint">kommt als Nächstes</p>
+        <p class="recipe-savebar__hint" data-testid="recipe-save-hint"></p>
       </div>
       <p class="recipe-savebar recipe-savebar--phone" data-testid="recipe-save-mobile">Video speichern geht am PC (Chrome/Edge)</p>`;
     appEl.querySelector('[data-action="back"]')?.addEventListener("click", () => {

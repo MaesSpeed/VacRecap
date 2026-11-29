@@ -392,7 +392,7 @@ async function runPhotoSuite(page, baseUrl, state, fixturePaths, label) {
   const [fixturePath, fixturePathB, fixturePathC] = fixturePaths;
   await page.goto(baseUrl);
   const v = await page.evaluate(async () => (await import("./js/app-version.js")).APP_BUILD_VERSION);
-  if (Number(v) !== 72) throw new Error(`${label}: Build ${v} != 72`);
+  if (Number(v) !== 73) throw new Error(`${label}: Build ${v} != 73`);
   await login(page);
   const { tripId, day, placeId } = await seedTripWithPlace(page);
 

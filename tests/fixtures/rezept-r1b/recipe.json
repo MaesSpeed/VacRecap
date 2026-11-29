@@ -1,0 +1,203 @@
+{
+  "format": "vacrecap-recipe",
+  "format_version": 1,
+  "recipe_id": "11111111-2222-4333-8444-555555555555",
+  "trip_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+  "version": 1,
+  "created_at": "2026-11-22T16:30:00Z",
+  "created_by": "groki",
+  "title": "Testreise",
+  "locale": "de-DE",
+  "timezone": "Europe/Berlin",
+  "summary": {
+    "duration_s": 9,
+    "days": 3,
+    "scenes": 5,
+    "photo_slots": 3,
+    "music_title": "Testton"
+  },
+  "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "video_bitrate": 8000000,
+    "file_name": "Testreise-Recap.mp4",
+    "background": "#eef3f7"
+  },
+  "days": [
+    {
+      "day": 1,
+      "date": "2026-11-11",
+      "label": "Anreise",
+      "color": "#1f6db5",
+      "weekday_short": "MI"
+    },
+    {
+      "day": 2,
+      "date": "2026-11-12",
+      "label": "2. Tag",
+      "color": "#d9892b",
+      "weekday_short": "DO"
+    },
+    {
+      "day": 3,
+      "date": "2026-11-13",
+      "label": "Ruhetag",
+      "color": "#5b8f6a",
+      "weekday_short": "FR"
+    }
+  ],
+  "assets": [
+    {
+      "id": "rahmen",
+      "kind": "image",
+      "path": "layers/rahmen.png",
+      "mime": "image/png",
+      "width": 320,
+      "height": 180
+    },
+    {
+      "id": "clip-karte",
+      "kind": "clip",
+      "path": "clips/karte.mp4",
+      "mime": "video/mp4",
+      "duration_s": 2,
+      "width": 320,
+      "height": 180
+    },
+    {
+      "id": "musik",
+      "kind": "audio",
+      "path": "audio/ton.m4a",
+      "mime": "audio/mp4",
+      "duration_s": 12
+    }
+  ],
+  "music": {
+    "asset": "musik",
+    "title": "Testton",
+    "gain_db": 0,
+    "fade_in_s": 0.3,
+    "fade_out_s": 0.4,
+    "start_offset_s": 0,
+    "loop": false
+  },
+  "slots": [
+    {
+      "slot_id": "p01",
+      "media_id": "00000000-0000-4000-8000-0000000000a1",
+      "day": 1,
+      "place_name": "Abfahrt",
+      "taken_at": "2026-11-11T06:21:00Z",
+      "orientation": "portrait",
+      "label": "Foto 1"
+    },
+    {
+      "slot_id": "p02",
+      "media_id": "00000000-0000-4000-8000-0000000000a2",
+      "day": 1,
+      "place_name": "Hafen",
+      "taken_at": "2026-11-11T08:26:00Z",
+      "orientation": "landscape",
+      "label": "Foto 2"
+    },
+    {
+      "slot_id": "p03",
+      "media_id": "00000000-0000-4000-8000-0000000000a3",
+      "day": 2,
+      "place_name": "Ohne Bild",
+      "taken_at": null,
+      "orientation": "portrait",
+      "label": "Foto 3"
+    }
+  ],
+  "scenes": [
+    {
+      "id": "s-clip",
+      "kind": "daymap",
+      "day": null,
+      "duration_s": 1.5,
+      "transition_in": { "type": "cut", "duration_s": 0 },
+      "layers": [
+        { "type": "clip", "asset": "clip-karte", "start_s": 0, "hold_last_frame": true }
+      ]
+    },
+    {
+      "id": "s-foto",
+      "kind": "photo",
+      "day": 1,
+      "place_name": "Abfahrt",
+      "duration_s": 2,
+      "transition_in": { "type": "crossfade", "duration_s": 0.5 },
+      "date_chip": { "day": 1, "time_mode": "photo", "slot": "p01", "intro": true },
+      "layers": [
+        { "type": "color", "color": "#eef3f7" },
+        {
+          "type": "photo",
+          "slot": "p01",
+          "rect": { "x": 40, "y": 280, "w": 1000, "h": 1200 },
+          "radius": 28
+        }
+      ]
+    },
+    {
+      "id": "s-fade",
+      "kind": "photo",
+      "day": 1,
+      "place_name": "Hafen",
+      "duration_s": 2,
+      "transition_in": { "type": "crossfade", "duration_s": 0.5 },
+      "date_chip": { "day": 1, "time_mode": "photo", "slot": "p02", "intro": false },
+      "layers": [
+        { "type": "color", "color": "#eef3f7" },
+        {
+          "type": "photo",
+          "slot": "p02",
+          "rect": { "x": 40, "y": 280, "w": 1000, "h": 1200 },
+          "radius": 28
+        }
+      ]
+    },
+    {
+      "id": "s-collage",
+      "kind": "collage",
+      "day": 2,
+      "place_name": "Hafen",
+      "duration_s": 2,
+      "transition_in": { "type": "crossfade", "duration_s": 0.4 },
+      "date_chip": { "day": 2, "time_mode": "none", "intro": true },
+      "layers": [
+        { "type": "color", "color": "#eef3f7" },
+        {
+          "type": "photo",
+          "slot": "p02",
+          "rect": { "x": 40, "y": 280, "w": 480, "h": 640 },
+          "radius": 22,
+          "time_chip": true
+        },
+        {
+          "type": "photo",
+          "slot": "p03",
+          "rect": { "x": 560, "y": 280, "w": 480, "h": 640 },
+          "radius": 22,
+          "time_chip": true
+        }
+      ]
+    },
+    {
+      "id": "s-outro",
+      "kind": "outro",
+      "day": null,
+      "duration_s": 1.5,
+      "transition_in": { "type": "crossfade", "duration_s": 0.4 },
+      "layers": [
+        { "type": "color", "color": "#eef3f7" },
+        {
+          "type": "image",
+          "asset": "rahmen",
+          "rect": { "x": 0, "y": 0, "w": 1080, "h": 1920 }
+        }
+      ]
+    }
+  ]
+}
